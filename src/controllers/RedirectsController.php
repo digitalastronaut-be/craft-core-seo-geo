@@ -41,13 +41,21 @@ use yii\web\Response;
  */
 class RedirectsController extends Controller {
     /**
+     * `actionDelete()`/`actionDeleteNotFoundLogEntry()` require the nested `deleteRedirects`
+     * permission; every other action requires its parent, `editRedirects`.
+     *
      * @inheritdoc
      *
      * @author      Digitalastronaut
      * @since       v1.16.0
      */
     public function beforeAction($action): bool {
-        $this->requireAdmin(false);
+        $this->requireLogin();
+
+        match ($action->id) {
+            'delete', 'delete-not-found-log-entry' => $this->requirePermission('deleteRedirects'),
+            default => $this->requirePermission('editRedirects'),
+        };
 
         return parent::beforeAction($action);
     }

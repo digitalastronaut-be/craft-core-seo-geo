@@ -47,13 +47,21 @@ use yii\web\Response;
  */
 class StructuredDataMappingsController extends Controller {
     /**
+     * `actionDeleteMapping()` requires the nested `deleteStructuredDataMappings` permission;
+     * every other action requires its parent, `editStructuredDataMappings`.
+     *
      * @inheritdoc
      *
      * @author      Digitalastronaut
      * @since       v1.40.0
      */
     public function beforeAction($action): bool {
-        $this->requireAdmin(false);
+        $this->requireLogin();
+
+        match ($action->id) {
+            'delete-mapping' => $this->requirePermission('deleteStructuredDataMappings'),
+            default => $this->requirePermission('editStructuredDataMappings'),
+        };
 
         return parent::beforeAction($action);
     }

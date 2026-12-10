@@ -21,6 +21,11 @@
     </a>
 {% endblock %}
 
+{# `RedirectsController::beforeAction()` only lets a `deleteRedirects` holder actually post to
+   this action - the delete icon itself is left out of the table entirely for anyone else,
+   rather than left clickable and erroring with a 403. #}
+{% set canDelete = currentUser.can('deleteRedirects') %}
+
 {% block content %}
     {% include 'core-seo-geo/redirects/_chart.twig' %}
 
@@ -31,7 +36,7 @@
     new Craft.VueAdminTable({
         container: '#redirects-vue-admin-table',
         tableDataEndpoint: 'core-seo-geo/redirects/table-data',
-        deleteAction: 'core-seo-geo/redirects/delete',
+        {% if canDelete %}deleteAction: 'core-seo-geo/redirects/delete',{% endif %}
         search: true,
         fullPane: false,
         emptyMessage: {{ 'No redirects yet.'|t('core-seo-geo')|json_encode|raw }},

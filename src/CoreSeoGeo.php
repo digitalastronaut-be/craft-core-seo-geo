@@ -64,34 +64,43 @@ class CoreSeoGeo extends Plugin {
         // path is this URL or starts with "{$url}/", so every subnav page needs to nest under it.
         $item['url'] = 'core-seo-geo';
         $item['icon'] = '@digitalastronaut/craftcoreseogeo/web/assets/icons/seo-geo-field-icon.svg';
-        $item['subnav'] = [
-            'global-seo' => [
-                'label' => Craft::t('core-seo-geo', 'Global'),
-                'url' => 'core-seo-geo/settings/global-seo',
-            ],
-            'content-seo' => [
-                'label' => Craft::t('core-seo-geo', 'Content'),
-                'url' => 'core-seo-geo/settings/content-seo',
-            ],
-            'tracking-scripts' => [
-                'label' => Craft::t('core-seo-geo', 'Tracking Scripts'),
-                'url' => 'core-seo-geo/settings/tracking-scripts',
-            ],
-            'redirects' => [
-                'label' => Craft::t('core-seo-geo', 'Redirects'),
-                'url' => 'core-seo-geo/redirects',
-            ],
-            'structured-data' => [
-                'label' => Craft::t('core-seo-geo', 'Structured Data'),
-                'url' => 'core-seo-geo/structured-data',
-            ],
-            'appearance' => [
-                'label' => Craft::t('core-seo-geo', 'Appearance'),
-                'url' => 'core-seo-geo/settings/appearance',
-            ],
-        ];
+        // Each entry is left out entirely for a user who lacks its page's own permission
+        // (PluginTrait::registerUserPermissions()), rather than shown as a dead link that 403s
+        // the moment it's clicked - the same reasoning the "delete" buttons gated by
+        // `currentUser.can(...)` throughout this plugin's templates follow.
+        $item['subnav'] = array_filter([
+            'global-seo' => $this->_subnavItem('editGlobalSeo', 'Global', 'core-seo-geo/settings/global-seo'),
+            'content-seo' => $this->_subnavItem('editContentSeo', 'Content', 'core-seo-geo/settings/content-seo'),
+            'tracking-scripts' => $this->_subnavItem('editTrackingScripts', 'Tracking Scripts', 'core-seo-geo/settings/tracking-scripts'),
+            'redirects' => $this->_subnavItem('editRedirects', 'Redirects', 'core-seo-geo/redirects'),
+            'structured-data' => $this->_subnavItem('viewStructuredData', 'Structured Data', 'core-seo-geo/structured-data'),
+            'appearance' => $this->_subnavItem('editAppearance', 'Appearance', 'core-seo-geo/settings/appearance'),
+        ]);
 
         return $item;
+    }
+
+    /**
+     * One `getCpNavItem()` subnav entry, or `null` if the current user lacks `$permission` -
+     * `array_filter()`'s default callback drops any `null` entry, same idiom
+     * `AppearanceController`'s sibling controllers' `beforeAction()` methods enforce server-side.
+     *
+     * @param string $permission
+     * @param string $label untranslated - translated here so every call site stays a plain
+     * one-liner
+     * @param string $url
+     * @return array{label: string, url: string}|null
+     *
+     * @author      Digitalastronaut
+     * @since       v1.43.0
+     */
+    private function _subnavItem(string $permission, string $label, string $url): ?array {
+        if (!Craft::$app->getUser()->checkPermission($permission)) return null;
+
+        return [
+            'label' => Craft::t('core-seo-geo', $label),
+            'url' => $url,
+        ];
     }
 
     /**

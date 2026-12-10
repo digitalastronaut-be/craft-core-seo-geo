@@ -34,7 +34,8 @@ class AppearanceController extends Controller {
      * @since v1.16.0
      */
     public function beforeAction($action): bool {
-        $this->requireAdmin(false);
+        $this->requireLogin();
+        $this->requirePermission('editAppearance');
 
         return parent::beforeAction($action);
     }

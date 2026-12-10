@@ -46,7 +46,8 @@ class GlobalStructuredDataController extends Controller {
      * @since v1.5.0
      */
     public function beforeAction($action): bool {
-        $this->requireAdmin(false);
+        $this->requireLogin();
+        $this->requirePermission('editGlobalStructuredData');
 
         return parent::beforeAction($action);
     }

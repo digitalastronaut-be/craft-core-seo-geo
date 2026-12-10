@@ -85,16 +85,20 @@ class StructuredDataMappingService extends Component {
      * @param array<string, array{template?: string|null}> $properties keyed by schema.org property name
      * @param int|null $previewElementId the entry chosen in the mapping editor's "Preview Entry" field
      * @param bool $enabled whether the mapping should keep computing/outputting structured data
+     * @param string|null $label optional, disambiguates multiple mappings of the same type on one
+     * entry type - not yet wired up to the CP editor, so this is currently only settable via the
+     * MCP `structured_data_mappings_create`/`_update` tools
      * @return StructuredDataMappingRecord|null the saved mapping (with its `id` populated, for a
      * brand new one) on success, `null` if the save failed
      *
      * @author      Digitalastronaut
      * @since       v1.3.0
      */
-    public function saveMapping(?StructuredDataMappingRecord $mapping, string $entryTypeHandle, string $type, array $properties, ?int $previewElementId = null, bool $enabled = true): ?StructuredDataMappingRecord {
+    public function saveMapping(?StructuredDataMappingRecord $mapping, string $entryTypeHandle, string $type, array $properties, ?int $previewElementId = null, bool $enabled = true, ?string $label = null): ?StructuredDataMappingRecord {
         $mapping ??= new StructuredDataMappingRecord(['entryTypeHandle' => $entryTypeHandle]);
 
         $mapping->type = $type;
+        $mapping->label = $label;
         $mapping->properties = Json::encode($properties);
         $mapping->previewElementId = $previewElementId;
         $mapping->enabled = $enabled;

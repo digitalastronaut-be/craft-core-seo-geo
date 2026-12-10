@@ -27,6 +27,7 @@ use craft\events\RegisterComponentTypesEvent;
 use craft\events\RegisterElementActionsEvent;
 use craft\events\RegisterTemplateRootsEvent;
 use craft\events\RegisterUrlRulesEvent;
+use craft\events\RegisterUserPermissionsEvent;
 use craft\events\SectionEvent;
 use craft\events\TemplateEvent;
 use craft\helpers\App;
@@ -35,9 +36,13 @@ use craft\helpers\Html;
 use craft\helpers\Json;
 use craft\helpers\Markdown;
 use craft\helpers\UrlHelper;
+use craft\mcp\AdminInstructions;
+use craft\mcp\events\CollectingAdminInstructions;
 use craft\services\Elements;
 use craft\services\Entries;
 use craft\services\Fields;
+use craft\services\Mcp;
+use craft\services\UserPermissions;
 use craft\web\ErrorHandler;
 use craft\web\twig\variables\CraftVariable;
 use craft\web\UrlManager;
@@ -47,6 +52,9 @@ use digitalastronaut\craftcoreseogeo\elements\StructuredData;
 
 use digitalastronaut\craftcoreseogeo\fields\SeoField;
 use digitalastronaut\craftcoreseogeo\fields\StructuredDataField;
+
+use digitalastronaut\craftcoreseogeo\mcp\capabilities\SchemaOrgRegistry;
+use digitalastronaut\craftcoreseogeo\mcp\capabilities\StructuredDataMappings as StructuredDataMappingsCapability;
 
 use digitalastronaut\craftcoreseogeo\models\Settings;
 use digitalastronaut\craftcoreseogeo\seochecks\CanonicalUrlCheck;
@@ -136,6 +144,95 @@ trait PluginTrait {
         $this->registerStructuredDataSync();
         $this->registerMarkdownGeneration();
         $this->registerRedirectUriChangeHandling();
+        $this->registerMcpCapabilities();
+        $this->registerUserPermissions();
+    }
+
+    /**
+     * Registers this plugin's own nested CP permissions, so a site owner can delegate one or
+     * more of its feature areas to a non-admin user/group instead of the all-or-nothing
+     * `requireAdmin()` gate every CP controller used before this - see each controller's own
+     * `beforeAction()` for which of these a given action requires. Mirrors the nesting shape
+     * Craft's own `UserPermissions::_entryPermissions()` uses (a "delete" nested under its own
+     * "edit", an "edit" nested under a type-wide umbrella) so a parent permission's checkbox in
+     * Settings > Users always has to be checked before any of its children can be.
+     *
+     * `viewStructuredData`/`saveStructuredData`/`deleteStructuredData` already existed as the
+     * permission names `elements\StructuredData::canView()`/`canSave()`/`canDelete()` check -
+     * registered here now for the first time so they actually show up to be granted, rather than
+     * silently only ever passing for admins.
+     *
+     * @return void
+     *
+     * @author      Digitalastronaut
+     * @since       v1.43.0
+     */
+    protected function registerUserPermissions(): void {
+        Event::on(
+            UserPermissions::class,
+            UserPermissions::EVENT_REGISTER_PERMISSIONS,
+            function(RegisterUserPermissionsEvent $event) {
+                $event->permissions[] = [
+                    'heading' => Craft::t('core-seo-geo', 'Core SEO/GEO'),
+                    'permissions' => [
+                        'editGlobalSeo' => [
+                            'label' => Craft::t('core-seo-geo', 'Edit Global SEO/GEO settings'),
+                            'nested' => [
+                                'editGlobalStructuredData' => [
+                                    'label' => Craft::t('core-seo-geo', 'Edit Organization, Website, Local Business & Person data'),
+                                ],
+                            ],
+                        ],
+                        'editContentSeo' => [
+                            'label' => Craft::t('core-seo-geo', 'Edit Content SEO settings'),
+                        ],
+                        'editTxtFiles' => [
+                            'label' => Craft::t('core-seo-geo', 'Edit robots.txt, humans.txt, ads.txt, security.txt, trust.txt & llms.txt'),
+                        ],
+                        'editAppearance' => [
+                            'label' => Craft::t('core-seo-geo', 'Edit Appearance settings'),
+                        ],
+                        'editTrackingScripts' => [
+                            'label' => Craft::t('core-seo-geo', 'Edit tracking scripts'),
+                            'nested' => [
+                                'deleteTrackingScripts' => [
+                                    'label' => Craft::t('core-seo-geo', 'Delete tracking scripts'),
+                                ],
+                            ],
+                        ],
+                        'editRedirects' => [
+                            'label' => Craft::t('core-seo-geo', 'Edit redirects & the 404 log'),
+                            'nested' => [
+                                'deleteRedirects' => [
+                                    'label' => Craft::t('core-seo-geo', 'Delete redirects & 404 log entries'),
+                                ],
+                            ],
+                        ],
+                        'viewStructuredData' => [
+                            'label' => Craft::t('core-seo-geo', 'View structured data'),
+                            'nested' => [
+                                'saveStructuredData' => [
+                                    'label' => Craft::t('core-seo-geo', 'Save structured data'),
+                                    'nested' => [
+                                        'deleteStructuredData' => [
+                                            'label' => Craft::t('core-seo-geo', 'Delete structured data'),
+                                        ],
+                                    ],
+                                ],
+                            ],
+                        ],
+                        'editStructuredDataMappings' => [
+                            'label' => Craft::t('core-seo-geo', 'Edit structured data mappings'),
+                            'nested' => [
+                                'deleteStructuredDataMappings' => [
+                                    'label' => Craft::t('core-seo-geo', 'Delete structured data mappings'),
+                                ],
+                            ],
+                        ],
+                    ],
+                ];
+            }
+        );
     }
 
     /**
@@ -276,6 +373,56 @@ trait PluginTrait {
             Entries::EVENT_AFTER_DELETE_ENTRY_TYPE,
             function(EntryTypeEvent $event) {
                 CoreSeoGeo::getInstance()->getStructuredDataMappings()->deleteRowsForEntryType($event->entryType->handle);
+            }
+        );
+    }
+
+    /**
+     * Registers this plugin's MCP capabilities (`StructuredDataMappings`, `SchemaOrgRegistry`)
+     * with Craft's native MCP server (`craft\services\Mcp::EVENT_REGISTER_CAPABILITY_TYPES`,
+     * since Craft 5.12), and teaches any connecting agent how to use them via the server's own
+     * instructions - the workflow (inspect fields, browse the schema.org registry, preview
+     * before persisting) and the field-type gotchas (a Money field needs `.amount`, an option
+     * field needs `.value`, ...) aren't discoverable from the tool schemas alone.
+     *
+     * @return void
+     *
+     * @author      Digitalastronaut
+     * @since       v1.41.0
+     */
+    protected function registerMcpCapabilities(): void {
+        Event::on(
+            Mcp::class,
+            Mcp::EVENT_REGISTER_CAPABILITY_TYPES,
+            function(RegisterComponentTypesEvent $event) {
+                $event->types[] = StructuredDataMappingsCapability::class;
+                $event->types[] = SchemaOrgRegistry::class;
+            }
+        );
+
+        Event::on(
+            AdminInstructions::class,
+            AdminInstructions::EVENT_COLLECT_INSTRUCTIONS,
+            function(CollectingAdminInstructions $event) {
+                $event->instructions[] = <<<'MARKDOWN'
+                    Core SEO/GEO structured data mappings (schema.org JSON-LD per entry type):
+                    1. Inspect the entry type's fields with entry_types_get/fields_list.
+                    2. Browse craft://core-seo-geo/schema-types, then craft://core-seo-geo/schema-types/{type}
+                       for the chosen type's real properties.
+                    3. Draft {property, template} pairs as Twig strings rendered against `entry`.
+                    4. Always call structured_data_mappings_preview against a real entry before
+                       structured_data_mappings_create/_update - it renders without persisting and
+                       reports template errors per property in "errors" rather than throwing.
+                    5. structured_data_mappings_delete is a hard delete, not Craft's usual soft
+                       deletion - there is no trash and no undo.
+                    6. Common field-type gotchas when writing templates: a Money field needs
+                       `.amount` (minor units - divide by 100 for a 2-decimal currency); a
+                       Dropdown/ButtonGroup/RadioButtons field needs `.value` for comparisons; an
+                       Assets field needs `.one().url`; a relation field needs `.all()`/`.one()`;
+                       a rich text field needs `|striptags|trim` for a plain-text property. Build
+                       a nested object with `craft.coreSeoGeo.createSchema('Offer').price(...)...`
+                       rather than hand-written JSON where possible.
+                    MARKDOWN;
             }
         );
     }

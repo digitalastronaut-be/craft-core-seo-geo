@@ -33,13 +33,21 @@ use yii\web\Response;
  */
 class TrackingScriptsController extends Controller {
     /**
+     * `actionDelete()` requires the nested `deleteTrackingScripts` permission; every other
+     * action requires its parent, `editTrackingScripts`.
+     *
      * @inheritdoc
      *
      * @author      Digitalastronaut
      * @since       v1.0.9
      */
     public function beforeAction($action): bool {
-        $this->requireAdmin(false);
+        $this->requireLogin();
+
+        match ($action->id) {
+            'delete' => $this->requirePermission('deleteTrackingScripts'),
+            default => $this->requirePermission('editTrackingScripts'),
+        };
 
         return parent::beforeAction($action);
     }

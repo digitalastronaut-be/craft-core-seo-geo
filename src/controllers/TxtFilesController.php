@@ -44,7 +44,7 @@ use yii\web\Response;
 class TxtFilesController extends Controller {
     /**
      * @var array<int, string> the public, anonymous, front-end serving actions - every other
-     * action on this controller is a CP settings page and requires an admin.
+     * action on this controller is a CP settings page and requires the `editTxtFiles` permission.
      */
     private const array SERVING_ACTIONS = ['robots', 'humans', 'ads', 'security', 'trust', 'llms', 'llms-full'];
 
@@ -62,7 +62,8 @@ class TxtFilesController extends Controller {
      */
     public function beforeAction($action): bool {
         if (!\in_array($action->id, self::SERVING_ACTIONS, true)) {
-            $this->requireAdmin(false);
+            $this->requireLogin();
+            $this->requirePermission('editTxtFiles');
         }
 
         return parent::beforeAction($action);

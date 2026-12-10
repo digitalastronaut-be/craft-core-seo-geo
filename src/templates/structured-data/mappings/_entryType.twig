@@ -13,6 +13,11 @@
     <a href="{{ newMappingUrl }}" class="btn submit add icon">{{ 'New mapping'|t('core-seo-geo') }}</a>
 {% endblock %}
 
+{# `StructuredDataMappingsController::beforeAction()` only lets a `deleteStructuredDataMappings`
+   holder actually post to the delete action - the button itself is left out of each row
+   entirely for anyone else, rather than left clickable and erroring with a 403. #}
+{% set canDelete = currentUser.can('deleteStructuredDataMappings') %}
+
 {% block content %}
     <div class="field">
         <table id="mappings-table" class="data fullwidth"{% if not mappingRows|length %} style="display: none;"{% endif %}>
@@ -22,7 +27,7 @@
                     <th scope="col">{{ 'Properties'|t('core-seo-geo') }}</th>
                     <th scope="col">{{ 'Preview'|t('core-seo-geo') }}</th>
                     <th scope="col">{{ 'Enabled'|t('core-seo-geo') }}</th>
-                    <td class="thin"></td>
+                    {% if canDelete %}<td class="thin"></td>{% endif %}
                 </tr>
             </thead>
             <tbody>
@@ -40,9 +45,11 @@
 
                         <td>{{ row.statusHtml|raw }}</td>
 
-                        <td class="thin">
-                            <a class="delete icon mapping-delete-btn" title="{{ 'Delete'|t('core-seo-geo') }}" aria-label="{{ 'Delete'|t('core-seo-geo') }}" role="button" data-id="{{ row.id }}"></a>
-                        </td>
+                        {% if canDelete %}
+                            <td class="thin">
+                                <a class="delete icon mapping-delete-btn" title="{{ 'Delete'|t('core-seo-geo') }}" aria-label="{{ 'Delete'|t('core-seo-geo') }}" role="button" data-id="{{ row.id }}"></a>
+                            </td>
+                        {% endif %}
                     </tr>
                 {% endfor %}
             </tbody>
@@ -53,6 +60,7 @@
 {% endblock %}
 
 {% js %}
+    {% if canDelete %}
     $('.mapping-delete-btn').on('click', function() {
         var $btn = $(this);
 
@@ -80,4 +88,5 @@
             Craft.cp.displayError(error?.response?.data?.message);
         });
     });
+    {% endif %}
 {% endjs %}

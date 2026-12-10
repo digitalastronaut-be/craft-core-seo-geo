@@ -49,13 +49,27 @@ use yii\web\Response;
  */
 class ContentSeoController extends Controller {
     /**
+     * `actionIndex()`/`actionTableData()`/`actionSection()`/`actionSaveSection()` (the per-
+     * section "Content" page) require `editContentSeo`. `actionSaveLlms()` requires
+     * `editTxtFiles` instead of `editGlobalSeo` - despite living on this controller, it's
+     * posted from `txt-llms.twig` and only ever touches that one text file's own title/
+     * summary, so a user delegated the text files feature can manage llms.txt in full without
+     * also needing the broader Global SEO/GEO permission. Every other action (the "Global" page
+     * itself, plus its SEO Score Checks table) requires `editGlobalSeo`.
+     *
      * @inheritdoc
      *
      * @author      Digitalastronaut
      * @since       v1.1.0
      */
     public function beforeAction($action): bool {
-        $this->requireAdmin(false);
+        $this->requireLogin();
+
+        match ($action->id) {
+            'index', 'table-data', 'section', 'save-section' => $this->requirePermission('editContentSeo'),
+            'save-llms' => $this->requirePermission('editTxtFiles'),
+            default => $this->requirePermission('editGlobalSeo'),
+        };
 
         return parent::beforeAction($action);
     }

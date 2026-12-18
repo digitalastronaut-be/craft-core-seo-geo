@@ -1401,6 +1401,12 @@ trait PluginTrait {
     }
 
     /**
+     * `$element` is `null` on a page with no backing element (e.g. a `config/routes.php` route) -
+     * `$override` ({@see \digitalastronaut\craftcoreseogeo\services\MetaOverrideService}) is then
+     * the only source of meta data, and this bails to `null` (nothing to inject) only when neither
+     * it nor an element is present. When both are present, `$override`'s fields win over
+     * `$element`'s resolved `SeoData` field by field, not wholesale - see `CoreSeoGeoVariable::setMeta()`.
+     *
      * @param mixed $element
      * @return string|null
      *
@@ -1408,22 +1414,43 @@ trait PluginTrait {
      * @since       v1.0.6
      */
     private function _renderSeoTags(mixed $element): ?string {
-        if (!$element instanceof ElementInterface) return null;
+        $element = $element instanceof ElementInterface ? $element : null;
+        $override = CoreSeoGeo::getInstance()->getMetaOverride()->get();
+
+        if ($element === null && $override === null) return null;
 
         $settings = CoreSeoGeo::getInstance()->getSettings();
-        $seo = CoreSeoGeo::getInstance()->getContentSeo()->resolveSeoData($element);
+        $contentSeo = CoreSeoGeo::getInstance()->getContentSeo();
 
-        if ($seo === null) return null;
+        $seo = $element !== null ? $contentSeo->resolveSeoData($element) : null;
 
-        $hreflangAlternates = $settings->enableHreflang
+        if ($seo === null && $override === null) return null;
+
+        $hreflangAlternates = $element !== null && $settings->enableHreflang
             ? CoreSeoGeo::getInstance()->getHreflang()->getAlternates($element)
             : [];
 
-        $image = $seo->getImage()->one() ?? CoreSeoGeo::getInstance()->getContentSeo()->getFallbackImage($element);
-        $robots = $seo->robots !== [] ? $seo->robots : CoreSeoGeo::getInstance()->getContentSeo()->getFallbackRobots($element);
+        $image = $override?->getImage()->one()
+            ?? $seo?->getImage()->one()
+            ?? ($element !== null ? $contentSeo->getFallbackImage($element) : null);
+
+        $robots = match (true) {
+            $override !== null && $override->robots !== [] => $override->robots,
+            $seo !== null && $seo->robots !== [] => $seo->robots,
+            $element !== null => $contentSeo->getFallbackRobots($element),
+            default => [],
+        };
+
+        $metaTitle = $override?->metaTitle ?? $seo?->metaTitle;
+        $metaDescription = $override?->metaDescription ?? $seo?->metaDescription;
+        $canonicalUrl = $override?->canonicalUrl ?? $seo?->canonicalUrl
+            ?? $element?->getUrl()
+            ?? Craft::$app->getRequest()->getAbsoluteUrl();
 
         return Craft::$app->getView()->renderTemplate('core-seo-geo/meta/_tags', [
-            'seo' => $seo,
+            'metaTitle' => $metaTitle,
+            'metaDescription' => $metaDescription,
+            'canonicalUrl' => $canonicalUrl,
             'element' => $element,
             'image' => $image,
             'robots' => $robots,

@@ -114,6 +114,32 @@ class CoreSeoGeoVariable {
     }
 
     /**
+     * Sets (or partially overrides) this request's meta title/description/canonical/robots/image
+     * - the only way to get `<head>` tags injected on a page with no backing element (e.g. a
+     * `config/routes.php` route), and also usable on an entry-backed page to override just one
+     * field of what its own `SeoField`/section/global fallback would otherwise resolve. Only the
+     * keys present in `$attributes` are touched - see `MetaOverrideService::set()`.
+     *
+     * ```twig
+     * {% do craft.coreSeoGeo.setMeta({
+     *     title: 'Pay invoice #' ~ invoice.number,
+     *     description: 'Scan the QR code to pay this invoice securely via SEPA.',
+     *     robots: ['noindex'],
+     * }) %}
+     * ```
+     *
+     * @param array{title?: string|null, description?: string|null, canonicalUrl?: string|null, robots?: string[], image?: \craft\elements\Asset|int|null} $attributes
+     * @return void
+     *
+     * @see \digitalastronaut\craftcoreseogeo\services\MetaOverrideService::set()
+     * @author      Digitalastronaut
+     * @since       v1.44.0
+     */
+    public function setMeta(array $attributes): void {
+        CoreSeoGeo::getInstance()->getMetaOverride()->set($attributes);
+    }
+
+    /**
      * @return Settings
      *
      * @author      Digitalastronaut

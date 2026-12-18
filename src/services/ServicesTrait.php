@@ -77,6 +77,9 @@ trait ServicesTrait {
                 'jsonLdGraph' => [
                     'class' => JsonLdGraphService::class,
                 ],
+                'metaOverride' => [
+                    'class' => MetaOverrideService::class,
+                ],
                 'trackingScripts' => [
                     'class' => TrackingScriptsService::class,
                 ],
@@ -179,6 +182,13 @@ trait ServicesTrait {
      */
     public function getJsonLdGraph(): JsonLdGraphService {
         return $this->get('jsonLdGraph');
+    }
+
+    /**
+     * @return MetaOverrideService
+     */
+    public function getMetaOverride(): MetaOverrideService {
+        return $this->get('metaOverride');
     }
 
     /**

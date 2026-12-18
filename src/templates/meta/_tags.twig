@@ -1,17 +1,18 @@
-{# @var seo \digitalastronaut\craftcoreseogeo\models\SeoData #}
-{# @var element \craft\base\ElementInterface #}
+{# @var metaTitle string|null fully resolved (override, then element's SeoField, then element.title) #}
+{# @var metaDescription string|null fully resolved (override, then element's SeoField) #}
+{# @var canonicalUrl string|null fully resolved (override, then element's SeoField, then element.url, then the current request's URL) #}
+{# @var element \craft\base\ElementInterface|null `null` on a page with no backing element (e.g. a `config/routes.php` route) - see `craft.coreSeoGeo.setMeta()` #}
 {# @var image \craft\elements\Asset|null #}
-{# @var robots string[] seo.robots, falling back to the section/global config when empty #}
+{# @var robots string[] already resolved (override, then element's SeoField, falling back to the section/global config when empty) #}
 {# @var hreflangAlternates array<int, array{language: string, url: string}> #}
 {# @var favicon array{pngUrl: string, faviconIcoUrl: string|null, appleTouchIconUrl: string, manifestUrl: string}|null #}
 {# @var settings \digitalastronaut\craftcoreseogeo\models\Settings #}
 
-{% set title = seo.metaTitle ?? element.title ?? null %}
-{% set description = seo.metaDescription %}
-{% set canonicalUrl = seo.canonicalUrl ?? element.url ?? null %}
+{% set title = metaTitle ?? (element ? element.title : null) %}
+{% set description = metaDescription %}
 {% set robotsContent = robots|join(', ') %}
 {% set siteName = craft.app.sites.currentSite.name %}
-{% set locale = element.site.language|replace({'-': '_'}) %}
+{% set locale = (element ? element.site.language : craft.app.sites.currentSite.language)|replace({'-': '_'}) %}
 {% set socialImageUrl = image ? image.getUrl({
     width: 1200, 
     height: 630, 
@@ -47,7 +48,7 @@
 {% if siteName %}<meta property="og:site_name" content="{{ siteName }}">{% endif %}
 {% if title %}<meta property="og:title" content="{{ title }}">{% endif %}
 {% if description %}<meta property="og:description" content="{{ description }}">{% endif %}
-{% if element.url %}<meta property="og:url" content="{{ element.url }}">{% endif %}
+{% if canonicalUrl %}<meta property="og:url" content="{{ canonicalUrl }}">{% endif %}
 <meta property="og:locale" content="{{ locale }}">
 {% for alternate in hreflangAlternates ?? [] %}
     {% if alternate.language != 'x-default' and alternate.language != element.site.language %}
